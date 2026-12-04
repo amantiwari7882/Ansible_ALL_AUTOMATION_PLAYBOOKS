@@ -1,0 +1,26 @@
+- name: Create application log folders
+  hosts: all
+  become: yes
+  vars:
+    base_path: /mnt/logs/applogs/navrta
+    folders:  
+      - activityapi 
+      - wireapi 
+      - systemapi 
+      - portalapi 
+      - investorapi	        
+  tasks:
+    - name: Ensure base directory exists
+      file:
+        path: "{{ base_path }}"
+        state: directory
+        mode: '0755'
+
+    - name: Create application directories
+      file:
+        path: "{{ base_path }}/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop: "{{ folders }}"
+
+

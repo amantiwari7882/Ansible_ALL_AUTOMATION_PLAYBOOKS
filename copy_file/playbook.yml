@@ -1,0 +1,14 @@
+---
+- name: Copy a file to remote host
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Copy file from local to remote
+      copy:
+        src: /tmp/sssd.conf 
+        dest: /etc/sssd/sssd.conf
+        owner: root
+        group: root
+        mode: '0600'
+
