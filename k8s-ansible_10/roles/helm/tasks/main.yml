@@ -1,0 +1,26 @@
+---
+- name: Download Helm tarball
+  get_url:
+    url: http://172.16.16.31/helm/helm-v3.14.4-linux-amd64.tar.gz
+    dest: /tmp/helm.tar.gz
+    validate_certs: no
+  environment:
+    HTTP_PROXY: "{{ http_proxy }}"
+    HTTPS_PROXY: "{{ https_proxy }}"
+ 
+- name: Extract Helm
+  unarchive:
+    src: /tmp/helm.tar.gz
+    dest: /tmp/
+    remote_src: yes
+ 
+- name: Move Helm binary
+  copy:
+    src: /tmp/linux-amd64/helm
+    dest: /usr/local/bin/helm
+    mode: '0755'
+    remote_src: yes
+ 
+- name: Verify Helm installed
+  command: /usr/local/bin/helm version
+  register: helm_version

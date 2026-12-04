@@ -1,0 +1,12 @@
+---
+traefik_repo_name: traefik
+traefik_repo_url: https://traefik.github.io/charts
+ 
+traefik_release_name: traefik
+traefik_namespace: traefik
+ 
+traefik_image_registry: insdocregistry.navbackoffice.com:5000
+# or usdockreg.navconsulting.net:5000
+ 
+traefik_image_repository: traefik
+traefik_image_tag: v3.6.10

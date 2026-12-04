@@ -1,0 +1,95 @@
+---
+# =========================
+# Pre-checks
+# =========================
+ 
+- name: Verify NetworkManager is installed
+  command: nmcli --version
+  register: nmcli_check
+  changed_when: false
+  failed_when: nmcli_check.rc != 0
+ 
+- name: Verify network interface exists
+  command: nmcli device show {{ interface_name }}
+  changed_when: false
+ 
+# =========================
+# SELinux
+# =========================
+ 
+- name: Disable SELinux immediately
+  command: setenforce 0
+  when: ansible_selinux.status == "enabled"
+  failed_when: false
+ 
+- name: Disable SELinux permanently
+  lineinfile:
+    path: /etc/sysconfig/selinux
+    regexp: '^SELINUX='
+    line: 'SELINUX=disabled'
+ 
+# =========================
+# Swap
+# =========================
+ 
+- name: Disable swap immediately
+  command: swapoff -a
+  when: ansible_swaptotal_mb | int > 0
+ 
+- name: Disable swap permanently in fstab
+  replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\s+swap\s+)'
+    replace: '#\1'
+ 
+# =========================
+# Firewalld
+# =========================
+ 
+- name: Stop and disable firewalld
+  systemd:
+    name: firewalld
+    state: stopped
+    enabled: false
+  failed_when: false
+ 
+# =========================
+# Kernel Networking
+# =========================
+ 
+- name: Enable bridged traffic to iptables
+  copy:
+    dest: /etc/sysctl.d/iptables-bridge.conf
+    content: |
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+ 
+- name: Enable IPv4 forwarding
+  copy:
+    dest: /etc/sysctl.d/ip-forward.conf
+    content: |
+      net.ipv4.ip_forward = 1
+ 
+- name: Reload sysctl settings
+  command: sysctl --system
+ 
+# =========================
+# NetworkManager DNS Control
+# =========================
+ 
+- name: Disable DHCP hostname send
+  command: nmcli connection modify {{ interface_name }} ipv4.dhcp-send-hostname no
+ 
+- name: Disable auto DNS update
+  command: nmcli connection modify {{ interface_name }} ipv4.ignore-auto-dns yes
+ 
+- name: Restart network connection safely
+  shell: nmcli connection down {{ interface_name }} && nmcli connection up {{ interface_name }}
+  async: 30
+  poll: 0
+  ignore_errors: yes
+
+- name: Wait for SSH to come back
+  wait_for_connection:
+    delay: 5
+    timeout: 60

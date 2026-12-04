@@ -1,0 +1,7 @@
+---
+- name: Install Kubernetes packages and system proxy on all nodes
+  hosts: all
+  become: true
+  roles:
+    - k8s_packages
+    - k8s_profile_proxy

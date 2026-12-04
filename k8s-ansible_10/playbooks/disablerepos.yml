@@ -1,0 +1,43 @@
+---
+- name: Disable DNF repos and comment proxy settings
+  hosts: repo
+  become: yes
+
+  vars:
+    repos_to_disable:
+      - dfdsodl1ff0_appstream
+      - oal10_appstream
+      - odl1ff0_appstream
+      - ol10_appstream
+      - ol1ff0_appstream
+      - osl10_appstream
+      - sddfdsodl1ff0_appstream
+
+  tasks:
+
+    - name: Disable repositories
+      command: dnf config-manager --set-disabled {{ item }}
+      loop: "{{ repos_to_disable }}"
+      register: disable_repo
+      changed_when: disable_repo.rc == 0
+      failed_when: false
+
+    - name: Comment HTTP proxy line
+      replace:
+        path: /etc/dnf/dnf.conf
+        regexp: '^proxy=http://'
+        replace: '#proxy=http://'
+
+    - name: Comment HTTPS proxy line
+      replace:
+        path: /etc/dnf/dnf.conf
+        regexp: '^proxy=https://'
+        replace: '#proxy=https://'
+
+    - name: Show dnf.conf
+      command: cat /etc/dnf/dnf.conf
+      register: dnf_conf
+
+    - debug:
+        var: dnf_conf.stdout_lines
+

@@ -1,0 +1,86 @@
+---
+- name: Deploy MetalLB
+  block:
+ 
+    # -------------------------
+    # Download MetalLB manifest
+    # -------------------------
+    - name: Download MetalLB manifest
+      command: >
+        curl -L
+        -o /tmp/metallb-native.yaml
+        https://raw.githubusercontent.com/metallb/metallb/v{{ metallb_version }}/config/manifests/metallb-native.yaml
+      environment:
+        HTTP_PROXY: "{{ http_proxy }}"
+        HTTPS_PROXY: "{{ https_proxy }}" 
+    # -------------------------
+    # Apply MetalLB core
+    # -------------------------
+    - name: Apply MetalLB manifest
+      command: kubectl apply -f /tmp/metallb-native.yaml
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+ 
+    # -------------------------
+    # Build IPAddressPool manifest
+    # -------------------------
+    - name: Build IP pool manifest data
+      set_fact:
+        metallb_ip_pool:
+          apiVersion: metallb.io/v1beta1
+          kind: IPAddressPool
+          metadata:
+            name: "{{ metallb_pool_name }}"
+            namespace: "{{ metallb_namespace }}"
+          spec:
+            addresses: "{{ metallb_ip_range }}"
+ 
+    - name: Write IPAddressPool manifest
+      copy:
+        dest: /tmp/metallb-ipaddrpool.yml
+        content: "{{ metallb_ip_pool | to_nice_yaml }}"
+ 
+    # -------------------------
+    # Delete webhook (safe cleanup)
+    # -------------------------
+    - name: Delete MetalLB webhook if exists
+      command: kubectl delete -A ValidatingWebhookConfiguration metallb-webhook-configuration
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      ignore_errors: true
+ 
+    # -------------------------
+    # Apply IPAddressPool
+    # -------------------------
+    - name: Apply MetalLB IP pool
+      command: kubectl apply -f /tmp/metallb-ipaddrpool.yml
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+ 
+    # -------------------------
+    # Create L2Advertisement
+    # -------------------------
+    - name: Create L2Advertisement manifest
+      copy:
+        dest: /tmp/metallb-l2advert.yml
+        content: |
+          apiVersion: metallb.io/v1beta1
+          kind: L2Advertisement
+          metadata:
+            name: {{ metallb_l2adv_name }}
+            namespace: {{ metallb_namespace }}
+          spec:
+            ipAddressPools:
+              - {{ metallb_pool_name }}
+ 
+    # -------------------------
+    # Apply L2Advertisement
+    # -------------------------
+    - name: Apply MetalLB advertisement
+      command: kubectl apply -f /tmp/metallb-l2advert.yml
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+ 
+  environment:
+    NO_PROXY: "{{ no_proxy_combined }}"
+    no_proxy: "{{ no_proxy_combined }}"

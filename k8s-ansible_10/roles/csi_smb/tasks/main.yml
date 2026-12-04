@@ -1,0 +1,27 @@
+---
+- name: Add CSI SMB Helm repo
+  command: /usr/local/bin/helm repo add csi-driver-smb https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts
+  environment:
+    HTTP_PROXY: "{{ http_proxy }}"
+    HTTPS_PROXY: "{{ https_proxy }}"
+ 
+- name: Update Helm repo
+  command: /usr/local/bin/helm repo update
+  environment:
+    HTTP_PROXY: "{{ http_proxy }}"
+    HTTPS_PROXY: "{{ https_proxy }}"
+ 
+- name: Install CSI SMB driver
+  command: >
+    /usr/local/bin/helm upgrade --install
+    csi-driver-smb
+    csi-driver-smb/csi-driver-smb
+    --namespace kube-system
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+    HTTP_PROXY: "{{ http_proxy }}"
+    HTTPS_PROXY: "{{ https_proxy }}"
+    http_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
+    NO_PROXY: "{{ no_proxy_combined }}"
+    no_proxy: "{{ no_proxy_combined }}"

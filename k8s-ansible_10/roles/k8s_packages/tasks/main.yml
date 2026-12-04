@@ -1,0 +1,8 @@
+---
+- name: Install Kubernetes packages
+  yum:
+    name:
+      - kubeadm
+      - kubectl
+      - kubelet
+    state: present

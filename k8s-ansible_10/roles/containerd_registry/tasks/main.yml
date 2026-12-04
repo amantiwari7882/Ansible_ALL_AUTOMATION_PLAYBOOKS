@@ -1,0 +1,63 @@
+# =========================
+# Registry TLS configuration
+# =========================
+ 
+- name: Configure insecure registry TLS settings
+  ansible.builtin.blockinfile:
+    path: /etc/containerd/config.toml
+    marker: "# {mark} ANSIBLE MANAGED REGISTRY TLS CONFIGS"
+    insertafter: '^\[plugins\."io\.containerd\.grpc\.v1\.cri"\.registry\.configs\]'
+    block: |
+      [plugins."io.containerd.grpc.v1.cri".registry.configs."insdocregistry.navbackoffice.com:5000".tls]
+      insecure_skip_verify = true
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.configs."usdockreg.navconsulting.net:5000".tls]
+      insecure_skip_verify = true
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.configs."ghcr.io".tls]
+      insecure_skip_verify = true
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.configs."quay.io".tls]
+      insecure_skip_verify = true
+    backup: true
+  notify: Restart containerd
+ 
+ 
+# =========================
+# Registry mirrors
+# =========================
+ 
+- name: Configure registry mirrors
+  ansible.builtin.blockinfile:
+    path: /etc/containerd/config.toml
+    marker: "# {mark} ANSIBLE MANAGED REGISTRY MIRRORS"
+    insertafter: '^\[plugins\."io\.containerd\.grpc\.v1\.cri"\.registry\.mirrors\]'
+    block: |
+      [plugins."io.containerd.grpc.v1.cri".registry.mirrors."insdocregistry.navbackoffice.com:5000"]
+      endpoint = ["http://insdocregistry.navbackoffice.com:5000"]
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.mirrors."usdockreg.navconsulting.net:5000"]
+      endpoint = ["http://usdockreg.navconsulting.net:5000"]
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.mirrors."ghcr.io"]
+      endpoint = ["https://ghcr.io/v2/"]
+ 
+      [plugins."io.containerd.grpc.v1.cri".registry.mirrors."quay.io"]
+      endpoint = ["https://quay.io"]
+    backup: true
+  notify: Restart containerd
+ 
+ 
+# =========================
+# Handlers
+# =========================
+ 
+handlers:
+ 
+  - name: Restart containerd
+    ansible.builtin.systemd:
+      name: containerd
+      state: restarted
+      enabled: true
+      daemon_reload: true
+ 

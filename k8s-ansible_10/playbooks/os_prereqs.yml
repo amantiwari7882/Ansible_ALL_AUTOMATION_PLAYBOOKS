@@ -1,0 +1,7 @@
+---
+- name: OS prerequisites on all nodes
+  hosts: all
+  become: true
+  roles:
+    - common_prereqs
+    - yum_repos
