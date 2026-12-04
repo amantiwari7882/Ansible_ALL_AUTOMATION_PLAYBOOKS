@@ -1,0 +1,36 @@
+---
+- name: Copy RPMs, install and reboot servers
+  hosts: all
+  become: yes
+  
+  tasks:
+
+    - name: Create destination directory
+      file:
+        path: /tmp/pawan
+        state: directory
+        mode: '0755'
+
+    - name: Copy RPM files to remote servers
+      copy:
+        src: /tmp/pawan/
+        dest: /tmp/pawan/
+
+    - name: Install all RPMs
+      shell: |
+        yum localinstall /tmp/pawan/*.rpm -y --nobest
+      args:
+        warn: false
+
+    - name: Reboot server
+      reboot:
+        reboot_timeout: 1800
+        connect_timeout: 30
+        test_command: uptime
+
+    - name: Verify running kernel after reboot
+      command: uname -r
+      register: kernel_ver
+
+    - debug:
+        var: kernel_ver.stdout

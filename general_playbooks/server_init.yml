@@ -1,0 +1,79 @@
+---
+- name: Post-Provisioning Server Configuration
+  hosts: new_servers
+  become: true
+  gather_facts: true
+
+  vars:
+    desired_hostname: "{{ inventory_hostname }}"
+    sssd_conf_source: "files/sssd.conf"
+    verification_user: "oms"
+    realm_user: "UnixAdmin"
+    realm_password: "Un!*@dmin123"
+    realm_domain: "navbackoffice.com"
+
+  tasks:
+    # STEP 1: Update system hostname
+    - name: Set system hostname
+      ansible.builtin.hostname:
+        name: "{{ desired_hostname }}"
+
+    # STEP 2: Clear any existing domain ties
+    - name: Leave existing realm if any
+      shell:
+        cmd: "realm leave {{ realm_domain }}"
+      failed_when: false 
+
+    # STEP 3: Connect to active directory domain using Bash shell execution
+    - name: Join Active Directory / LDAP realm
+      shell:
+        cmd: "echo '{{ realm_password }}' | realm join --user={{ realm_user }} {{ realm_domain }}"
+      no_log: true 
+
+    # STEP 4: Apply your customized SSSD configurations
+    - name: Copy SSSD configuration file
+      ansible.builtin.copy:
+        src: "{{ sssd_conf_source }}"
+        dest: /etc/sssd/sssd.conf
+        owner: root
+        group: root
+        mode: '0600'
+      notify: Restart SSSD
+
+    # STEP 5: Start up daemon processes
+    - name: Ensure SSSD service is enabled and started
+      ansible.builtin.service:
+        name: sssd
+        state: started
+        enabled: true
+
+    # STEP 6: Apply all structural handler steps before validation
+    - meta: flush_handlers
+
+    # STEP 7: Check system lookup functionality for the oms account
+    - name: Verify user existence via SSSD/OMS
+      command:
+        cmd: "getent passwd {{ verification_user }}"
+      changed_when: false
+      register: user_verify
+      failed_when: user_verify.rc != 0
+
+    # STEP 8: Success log statement
+    - name: Print verification success message
+      ansible.builtin.debug:
+        msg: "User {{ verification_user }} successfully verified on the system."
+
+    # STEP 9: FINAL TASK - Cycle system power cleanly
+    - name: Reboot the machine safely
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+        connect_timeout: 5
+        pre_reboot_delay: 2
+        post_reboot_delay: 10
+
+  handlers:
+    - name: Restart SSSD
+      ansible.builtin.service:
+        name: sssd
+        state: restarted
+

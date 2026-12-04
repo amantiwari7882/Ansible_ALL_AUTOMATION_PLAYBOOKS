@@ -1,0 +1,94 @@
+---
+- name: Join Linux server to Active Directory
+  hosts: all
+  become: yes
+
+  vars:
+    ad_domain: navbackoffice.com
+    ad_realm: NAVBACKOFFICE.COM
+    ad_user: UnixAdmin
+    ad_password: "Un!*@dmin123"
+
+  tasks:
+
+    - name: Leave existing AD realm (ignore if not joined)
+      command: realm leave
+      ignore_errors: true
+
+    - name: Join AD Realm
+      shell: |
+        echo "{{ ad_password }}" | realm join --user={{ ad_user }} {{ ad_domain }}
+      args:
+        executable: /bin/bash
+      no_log: true
+
+    - name: Configure sssd.conf
+      copy:
+        dest: /etc/sssd/sssd.conf
+        owner: root
+        group: root
+        mode: '0600'
+        content: |
+          [sssd]
+          domains = {{ ad_domain }}
+          config_file_version = 2
+          services = nss, pam
+
+          [domain/{{ ad_domain }}]
+          ad_domain = {{ ad_domain }}
+          krb5_realm = {{ ad_realm }}
+          krb5_validate = False
+          realmd_tags = manages-system joined-with-samba
+          cache_credentials = True
+          id_provider = ad
+          krb5_store_password_if_offline = True
+          default_shell = /bin/bash
+          ldap_id_mapping = True
+          use_fully_qualified_names = False
+          fallback_homedir = /home/%u
+          access_provider = ad
+          ad_gpo_access_control = permissive
+
+    - name: Check SSSD status before restart
+      command: systemctl status sssd
+      register: sssd_status_before
+      ignore_errors: true
+      changed_when: false
+
+    - name: Restart SSSD
+      systemd:
+        name: sssd
+        state: restarted
+
+    - name: Check SSSD status after restart
+      command: systemctl status sssd
+      register: sssd_status_after
+      ignore_errors: true
+      changed_when: false
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: true
+
+    - name: Enable SSSD service
+      systemd:
+        name: sssd
+        enabled: yes
+
+    - name: Display SSSD status before restart
+      debug:
+        var: sssd_status_before.stdout_lines
+
+    - name: Display SSSD status after restart
+      debug:
+        var: sssd_status_after.stdout_lines
+
+    - name: Permit AD groups access to server
+      command: "realm permit -g {{ item }}"
+      loop:
+        - nav-devops-admin-role-prod-group
+        - NAV-DevOps-Reader-Role-Prod-Group
+      register: permit_groups
+      failed_when: false
+
+

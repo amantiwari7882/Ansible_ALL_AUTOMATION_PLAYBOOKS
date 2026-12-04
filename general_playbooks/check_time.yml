@@ -1,0 +1,32 @@
+---
+- name: Check time synchronization on all nodes
+  hosts: k8s
+  gather_facts: no
+
+  tasks:
+    - name: Current date
+      shell: date
+      register: date_out
+
+    - name: Timedatectl status
+      shell: timedatectl status | head -10
+      register: timedate_out
+
+    - name: Chrony tracking
+      shell: chronyc tracking
+      register: tracking_out
+      ignore_errors: yes
+
+    - name: Chrony sources
+      shell: chronyc sources -v
+      register: sources_out
+      ignore_errors: yes
+
+    - name: Display results
+      debug:
+        msg:
+          - "HOST: {{ inventory_hostname }}"
+          - "{{ date_out.stdout }}"
+          - "{{ timedate_out.stdout_lines }}"
+          - "{{ tracking_out.stdout_lines }}"
+          - "{{ sources_out.stdout_lines }}"

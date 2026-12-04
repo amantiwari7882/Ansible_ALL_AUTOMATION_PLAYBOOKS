@@ -1,0 +1,40 @@
+---
+- name: Verify root disk extension, filesystem and mount
+  hosts: all
+  become: yes
+  gather_facts: yes
+  tasks:
+    - name: Check block devices
+      command: lsblk -b -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+      register: lsblk_output
+      changed_when: false
+    - name: Check root filesystem disk usage
+      command: df -hT /
+      register: df_output
+      changed_when: false
+    - name: Check root mount details
+      command: findmnt -n -o SOURCE,FSTYPE,TARGET /
+      register: mount_output
+      changed_when: false
+    - name: Check root filesystem details
+      command: findmnt -n -o SIZE,USED,AVAIL,USE% /
+      register: root_usage
+      changed_when: false
+    - name: Display disk and filesystem information
+      debug:
+        msg:
+          - "========== DISK DETAILS (lsblk) =========="
+          - "{{ lsblk_output.stdout_lines }}"
+          - "========== ROOT FILESYSTEM (df -hT /) =========="
+          - "{{ df_output.stdout_lines }}"
+          - "========== ROOT MOUNT DETAILS =========="
+          - "{{ mount_output.stdout }}"
+          - "========== ROOT CAPACITY =========="
+          - "{{ root_usage.stdout }}"
+    - name: Verify root filesystem is mounted
+      assert:
+        that:
+          - mount_output.stdout.split() | length >= 3
+          - mount_output.stdout.split()[2] == '/'
+        success_msg: "PASS: Root filesystem is mounted on /"
+        fail_msg: "FAIL: Root filesystem mount verification failed"

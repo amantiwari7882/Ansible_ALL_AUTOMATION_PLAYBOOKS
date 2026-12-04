@@ -1,0 +1,59 @@
+---
+- name: Update Cassandra heap settings
+  hosts: cassandra
+  become: yes
+  serial: 1
+
+  tasks:
+
+    - name: Backup cassandra-env.sh
+      copy:
+        src: /etc/cassandra/conf/cassandra-env.sh
+        dest: /etc/cassandra/conf/cassandra-env.sh.bak
+        remote_src: yes
+
+    - name: Validate line 152 and 153 contents
+      shell: |
+        sed -n '152p;153p' /etc/cassandra/conf/cassandra-env.sh
+      register: line_check
+      changed_when: false
+
+    - name: Fail if expected settings are not found
+      fail:
+        msg: |
+          Validation failed.
+          Expected Xms on line 152 and Xmx on line 153.
+          Current values:
+          {{ line_check.stdout }}
+      when: >
+        line_check.stdout_lines[0] is not search('Xms') or
+        line_check.stdout_lines[1] is not search('Xmx')
+
+    - name: Comment line 152
+      shell: sed -i '152 s/^/# /' /etc/cassandra/conf/cassandra-env.sh
+
+    - name: Replace line 153 with Xmx32G
+      shell: sed -i '153c\    JVM_OPTS="$JVM_OPTS -Xmx32G"' /etc/cassandra/conf/cassandra-env.sh
+
+    - name: Verify updated lines
+      shell: sed -n '150,155p' /etc/cassandra/conf/cassandra-env.sh
+      register: verify_output
+      changed_when: false
+
+    - name: Show updated lines
+      debug:
+        var: verify_output.stdout_lines
+
+    - name: Restart Cassandra
+      systemd:
+        name: cassandra
+        state: restarted
+
+    - name: Check Cassandra service status
+      command: systemctl is-active cassandra
+      register: cassandra_status
+      changed_when: false
+
+    - name: Display service status
+      debug:
+        msg: "Cassandra service status: {{ cassandra_status.stdout }}"

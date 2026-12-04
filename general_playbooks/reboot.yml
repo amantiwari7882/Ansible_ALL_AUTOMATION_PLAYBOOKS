@@ -1,0 +1,9 @@
+---
+- hosts: all
+  remote_user: ansible
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Reboot server
+      reboot:

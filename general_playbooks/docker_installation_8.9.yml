@@ -1,0 +1,58 @@
+---
+- name: Install Docker on RHEL 8.9 servers
+  hosts: all_nodes
+  become: yes
+
+  tasks:
+
+    - name: Create destination directory
+      file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy Docker RPM files to remote nodes
+      copy:
+        src: "{{ source_dir }}/"
+        dest: "{{ dest_dir }}/"
+
+    - name: Install Docker RPM packages
+      shell: |
+        cd {{ dest_dir }}
+        yum localinstall -y *.rpm
+      register: yum_result
+
+    - name: Display installation output
+      debug:
+        var: yum_result.stdout_lines
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable Docker service
+      systemd:
+        name: docker
+        enabled: yes
+
+    - name: Start Docker service
+      systemd:
+        name: docker
+        state: started
+
+    - name: Verify Docker version
+      command: docker -v
+      register: docker_version
+
+    - name: Display Docker version
+      debug:
+        msg: "{{ docker_version.stdout }}"
+
+    - name: Verify Docker service status
+      systemd:
+        name: docker
+      register: docker_service
+
+    - name: Display service status
+      debug:
+        msg: "Docker service state: {{ docker_service.status.ActiveState }}"

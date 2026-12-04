@@ -1,0 +1,11 @@
+---
+- name: Copy directory to remote host
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Copy directory
+      copy:
+        src: ./mydir/
+        dest: /opt/mydir/
+
