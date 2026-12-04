@@ -1,0 +1,63 @@
+---
+- name: Collect master hostname and IP information
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Save master details for email report
+      set_fact:
+        node_report_hostname: "{{ ansible_hostname }}"
+        node_report_ip: "{{ ansible_default_ipv4.address | default(ansible_host | default('Not available')) }}"
+
+- name: Send Kubernetes certificate renewal report
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster_hosts: "{{ groups['all'] }}"
+    cluster_name: "{{ hostvars[cluster_hosts[0]].cluster_name | default('Unknown cluster') }}"
+    cluster_environment: "{{ hostvars[cluster_hosts[0]].environment | default('Not configured') }}"
+  tasks:
+    - name: Build professional certificate renewal report
+      set_fact:
+        renewal_email_body: |
+          ================================================================
+                    KUBERNETES CERTIFICATE RENEWAL REPORT
+          ================================================================
+          CLUSTER OVERVIEW
+          ----------------------------------------------------------------
+          Cluster Name  : {{ cluster_name }}
+          Environment   : {{ cluster_environment }}
+          Report Date   : {{ lookup('pipe', 'date "+%d %b %Y, %H:%M:%S %Z"') }}
+          Total Masters : {{ cluster_hosts | length }}
+          MASTER NODE STATUS
+          ----------------------------------------------------------------
+          {% for host in cluster_hosts %}
+          Actual Hostname: {{ hostvars[host].ansible_hostname | default(host) }}
+          Inventory Name : {{ host }}
+          IP Address     : {{ hostvars[host].ansible_host | default(hostvars[host].ansible_default_ipv4.address | default('Not available')) }}
+          Renewal Status: {{ 'RENEWED SUCCESSFULLY' if (hostvars[host].renewal_performed | default(false) | bool) else 'RENEWAL NOT REQUIRED' }}
+          {% if hostvars[host].renewal_performed | default(false) | bool %}
+          Certificate Expiration Details:
+          {{ hostvars[host].renewal_report.expiration | default('Not available') }}
+          {% endif %}
+          ----------------------------------------------------------------
+          {% endfor %}
+          SUMMARY
+          ----------------------------------------------------------------
+          {% if (cluster_hosts | map('extract', hostvars, 'renewal_performed') | select('defined') | map('string') | select('equalto', 'True') | list | length) > 0 %}
+          Result        : CERTIFICATE RENEWAL COMPLETED
+          {% else %}
+          Result        : NO CERTIFICATE RENEWAL REQUIRED
+          {% endif %}
+          This report was generated automatically by the Ansible
+          Kubernetes certificate management workflow.
+          ================================================================
+    - name: Send certificate renewal email
+      command:
+        argv:
+          - /usr/bin/mailx
+          - -s
+          - "[Kubernetes] {{ cluster_name }} | Certificate Renewal Report | {{ lookup('pipe', 'date +%Y-%m-%d') }}"
+          - DL_ISE_DevOps@navbackoffice.com
+        stdin: "{{ renewal_email_body }}"
+      when: true

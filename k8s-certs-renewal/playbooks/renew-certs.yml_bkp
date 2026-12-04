@@ -1,0 +1,57 @@
+---
+- name: Kubernetes certificate renewal
+  hosts: all
+  become: true
+  gather_facts: true
+ 
+  # VERY IMPORTANT:
+  # Only one control-plane node at a time.
+  serial: 1
+ 
+  roles:
+    - k8s-cert-renewal
+
+- name: Send Kubernetes certificate renewal email
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster_hosts: "{{ groups['all'] }}"
+    cluster_name: "{{ hostvars[cluster_hosts[0]].cluster_name }}"
+    environment: "{{ hostvars[cluster_hosts[0]].environment }}"
+  tasks:
+    - name: Build certificate renewal email report
+      ansible.builtin.set_fact:
+        renewal_email_body: |
+          Kubernetes Certificate Renewal Report
+          ======================================
+          Cluster     : {{ cluster_name }}
+          Environment : {{ environment }}
+          Date        : {{ lookup('pipe', 'date "+%Y-%m-%d %H:%M:%S %Z"') }}
+          Certificate Renewal Status
+          --------------------------
+          {% for host in cluster_hosts %}
+          Host        : {{ host }}
+          Status      : {{ 'RENEWED SUCCESSFULLY' if (hostvars[host].renewal_performed | default(false) | bool) else 'RENEWAL NOT REQUIRED' }}
+          {% if hostvars[host].renewal_performed | default(false) | bool %}
+          Certificate Expiration Details:
+          {{ hostvars[host].renewal_report.expiration | default('Not available') }}
+          {% endif %}
+          {% endfor %}
+          Overall Status: Renewal workflow completed successfully.
+          This is an automated notification from Ansible.
+    - name: Send email only when certificates were renewed
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/mailx
+          - -s
+          - "{{ cluster_name }} K8s Certificate Renewal Successful - {{ lookup('pipe', 'date +%Y-%m-%d') }}"
+          - DL_ISE_DevOps@navbackoffice.com
+        stdin: "{{ renewal_email_body }}"
+      when: >-
+             (cluster_hosts
+             | map('extract', hostvars, 'renewal_performed')
+             | select('defined')
+             | select('equalto', true)
+             | list
+             | length) > 0      

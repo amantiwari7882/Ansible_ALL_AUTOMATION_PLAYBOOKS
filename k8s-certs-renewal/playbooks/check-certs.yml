@@ -1,0 +1,44 @@
+---
+- name: Check Kubernetes certificate expiration
+  hosts: all
+  become: true
+  gather_facts: false
+ 
+  tasks:
+ 
+    - name: Check kubeadm certificate expiration
+      ansible.builtin.command:
+        cmd: kubeadm certs check-expiration
+      register: cert_expiration
+      changed_when: false
+ 
+    - name: Display certificate expiration
+      ansible.builtin.debug:
+        msg:
+          - "Cluster: {{ cluster_name }}"
+          - "Host: {{ inventory_hostname }}"
+          - "{{ cert_expiration.stdout }}"
+ 
+    - name: Extract certificate residual days
+      ansible.builtin.shell: |
+        echo '{{ cert_expiration.stdout }}' |
+        grep -E '^[a-zA-Z0-9-]+[[:space:]]+.*[[:space:]][0-9]+d[[:space:]]+' |
+        grep -oE '[0-9]+d' |
+        sed 's/d//' |
+        sort -n |
+        head -1
+      register: minimum_cert_days
+      changed_when: false
+ 
+    - name: Set renewal decision
+      ansible.builtin.set_fact:
+        renewal_required: "{{ (minimum_cert_days.stdout | int) <= (renewal_threshold_days | int) }}"
+ 
+    - name: Display renewal decision
+      ansible.builtin.debug:
+        msg:
+          - "Cluster: {{ cluster_name }}"
+          - "Host: {{ inventory_hostname }}"
+          - "Minimum certificate remaining: {{ minimum_cert_days.stdout }} days"
+          - "Renewal threshold: {{ renewal_threshold_days }} days"
+          - "RENEWAL REQUIRED: {{ renewal_required }}"

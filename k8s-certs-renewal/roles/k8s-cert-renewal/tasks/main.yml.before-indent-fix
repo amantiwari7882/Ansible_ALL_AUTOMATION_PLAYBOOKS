@@ -1,0 +1,288 @@
+---
+# ------------------------------------------------------------
+# 1. Pre-check: Kubernetes API health
+# ------------------------------------------------------------
+ 
+- name: Check Kubernetes API health before renewal
+ansible.builtin.command:
+  cmd: kubectl get --raw=/readyz
+environment:
+  KUBECONFIG: /etc/kubernetes/admin.conf
+register: api_health
+changed_when: false
+failed_when: api_health.rc != 0
+ 
+- name: Display pre-renewal health
+ansible.builtin.debug:
+  msg: "{{ inventory_hostname }} API health: {{ api_health.stdout }}"
+ 
+ 
+# ------------------------------------------------------------
+# 2. Check certificate expiration
+# ------------------------------------------------------------
+ 
+- name: Check certificate expiration
+ansible.builtin.command:
+  cmd: kubeadm certs check-expiration
+register: cert_expiration
+changed_when: false
+ 
+- name: Display certificate expiration
+ansible.builtin.debug:
+  msg:
+    - "Cluster: {{ cluster_name }}"
+    - "Host: {{ inventory_hostname }}"
+    - "{{ cert_expiration.stdout }}"
+ 
+ 
+# ------------------------------------------------------------
+# 3. Calculate minimum remaining days
+# ------------------------------------------------------------
+
+- name: Extract certificate remaining days
+ansible.builtin.shell: |
+  kubeadm certs check-expiration |
+  awk '
+    /^[[:alnum:]][^!]/ {
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^[0-9]+d$/) {
+          gsub(/d/, "", $i)
+          print $i
+          break
+        }
+      }
+    }
+  ' | sort -n | head -1
+register: min_cert_days
+changed_when: false
+
+- name: Stop if certificate remaining days cannot be determined
+ansible.builtin.fail:
+  msg: "Could not parse certificate expiry on {{ inventory_hostname }}. Renewal aborted for safety."
+when: min_cert_days.stdout | trim == ""
+
+- name: Set renewal decision
+ansible.builtin.set_fact:
+  renewal_required: "{{ (min_cert_days.stdout | int) <= (renewal_threshold_days | int) }}" 
+ 
+# ------------------------------------------------------------
+# 4. Backup
+# ------------------------------------------------------------
+ 
+- name: Create local backup directory
+ansible.builtin.file:
+  path: /var/backups/k8s-cert-renewal
+  state: directory
+  owner: root
+  group: root
+  mode: "0700"
+when: renewal_required | bool
+ 
+- name: Backup Kubernetes configuration
+ansible.builtin.archive:
+  path:
+    - /etc/kubernetes
+  dest: "/var/backups/k8s-cert-renewal/{{ cluster_name }}-{{ inventory_hostname }}-{{ ansible_date_time.date }}-{{ ansible_date_time.time | replace(':', '') }}.tar.gz"
+  format: gz
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 5. Renew certificates
+# ------------------------------------------------------------
+ 
+- name: Renew Kubernetes certificates
+ansible.builtin.command:
+  cmd: kubeadm certs renew all
+register: cert_renewal
+when: renewal_required | bool
+ 
+- name: Display renewal result
+ansible.builtin.debug:
+  var: cert_renewal.stdout_lines
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 6. Restart etcd static Pod
+# ------------------------------------------------------------
+ 
+- name: Stop etcd static Pod
+ansible.builtin.command:
+  cmd: mv /etc/kubernetes/manifests/etcd.yaml /tmp/etcd.yaml.cert-renewal
+when: renewal_required | bool
+ 
+- name: Wait for etcd static Pod to stop
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+- name: Restore etcd static Pod manifest
+ansible.builtin.command:
+  cmd: mv /tmp/etcd.yaml.cert-renewal /etc/kubernetes/manifests/etcd.yaml
+when: renewal_required | bool
+ 
+- name: Wait for etcd to restart
+ansible.builtin.pause:
+  seconds: 30
+when: renewal_required | bool
+ 
+- name: Check etcd pods after restart
+ansible.builtin.command:
+  cmd: kubectl get pods -n kube-system -l component=etcd -o wide
+environment:
+  KUBECONFIG: /etc/kubernetes/admin.conf
+register: etcd_health
+retries: 6
+delay: 10
+until:
+  - etcd_health.rc == 0
+  - "'Running' in etcd_health.stdout"
+changed_when: false
+when: renewal_required | bool
+
+- name: Display etcd health
+ansible.builtin.debug:
+  msg: "{{ etcd_health.stdout }}"
+when: renewal_required | bool
+
+ 
+# ------------------------------------------------------------
+# 7. Restart kube-apiserver static Pod
+# ------------------------------------------------------------
+ 
+- name: Stop kube-apiserver static Pod
+ansible.builtin.command:
+  cmd: mv /etc/kubernetes/manifests/kube-apiserver.yaml /tmp/kube-apiserver.yaml.cert-renewal
+when: renewal_required | bool
+ 
+- name: Wait for kube-apiserver static Pod to stop
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+- name: Restore kube-apiserver static Pod manifest
+ansible.builtin.command:
+  cmd: mv /tmp/kube-apiserver.yaml.cert-renewal /etc/kubernetes/manifests/kube-apiserver.yaml
+when: renewal_required | bool
+ 
+- name: Wait for kube-apiserver to restart
+ansible.builtin.pause:
+  seconds: 30
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 8. Restart controller-manager static Pod
+# ------------------------------------------------------------
+ 
+- name: Stop kube-controller-manager static Pod
+ansible.builtin.command:
+  cmd: mv /etc/kubernetes/manifests/kube-controller-manager.yaml /tmp/kube-controller-manager.yaml.cert-renewal
+when: renewal_required | bool
+ 
+- name: Wait for kube-controller-manager to stop
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+- name: Restore kube-controller-manager static Pod manifest
+ansible.builtin.command:
+  cmd: mv /tmp/kube-controller-manager.yaml.cert-renewal /etc/kubernetes/manifests/kube-controller-manager.yaml
+when: renewal_required | bool
+ 
+- name: Wait for kube-controller-manager to restart
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 9. Restart scheduler static Pod
+# ------------------------------------------------------------
+ 
+- name: Stop kube-scheduler static Pod
+ansible.builtin.command:
+  cmd: mv /etc/kubernetes/manifests/kube-scheduler.yaml /tmp/kube-scheduler.yaml.cert-renewal
+when: renewal_required | bool
+ 
+- name: Wait for kube-scheduler to stop
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+- name: Restore kube-scheduler static Pod manifest
+ansible.builtin.command:
+  cmd: mv /tmp/kube-scheduler.yaml.cert-renewal /etc/kubernetes/manifests/kube-scheduler.yaml
+when: renewal_required | bool
+ 
+- name: Wait for kube-scheduler to restart
+ansible.builtin.pause:
+  seconds: 20
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 10. Health gate after renewal
+# ------------------------------------------------------------
+ 
+- name: Wait for Kubernetes API to become healthy
+ansible.builtin.command:
+  cmd: kubectl get --raw=/readyz
+environment:
+  KUBECONFIG: /etc/kubernetes/admin.conf
+register: api_post_health
+retries: 12
+delay: 10
+until: api_post_health.rc == 0
+changed_when: false
+when: renewal_required | bool
+ 
+- name: Verify Kubernetes nodes
+ansible.builtin.command:
+  cmd: kubectl get nodes
+environment:
+  KUBECONFIG: /etc/kubernetes/admin.conf
+register: nodes_health
+retries: 6
+delay: 10
+until: nodes_health.rc == 0
+changed_when: false
+when: renewal_required | bool
+ 
+- name: Display post-renewal health
+ansible.builtin.debug:
+  msg:
+    - "Host: {{ inventory_hostname }}"
+    - "Kubernetes API: HEALTHY"
+    - "Nodes:"
+    - "{{ nodes_health.stdout }}"
+when: renewal_required | bool
+ 
+ 
+# ------------------------------------------------------------
+# 11. Final certificate verification
+# ------------------------------------------------------------
+ 
+- name: Verify renewed certificates
+ansible.builtin.command:
+  cmd: kubeadm certs check-expiration
+register: final_cert_expiration
+changed_when: false
+when: renewal_required | bool
+ 
+- name: Display final certificate status
+ansible.builtin.debug:
+  msg: "{{ final_cert_expiration.stdout }}"
+when: renewal_required | bool
+
+- name: Record certificate renewal status for notification
+ansible.builtin.set_fact:
+  renewal_performed: "{{ renewal_required | bool }}"
+  renewal_report:
+    cluster: "{{ cluster_name }}"
+    environment: "{{ environment }}"
+    host: "{{ inventory_hostname }}"
+    renewed: "{{ renewal_required | bool }}"
+    expiration: "{{ final_cert_expiration.stdout | default('Not renewed') }}"
+when: renewal_required is defined
