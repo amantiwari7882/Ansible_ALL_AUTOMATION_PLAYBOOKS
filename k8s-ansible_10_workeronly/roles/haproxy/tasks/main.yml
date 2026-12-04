@@ -1,0 +1,35 @@
+---
+# =========================
+# Install HAProxy
+# =========================
+- name: Install HAProxy package
+  yum:
+    name: haproxy
+    state: present
+ 
+# =========================
+# Deploy HAProxy config
+# =========================
+- name: Deploy HAProxy configuration
+  template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: 0644
+  register: haproxy_template
+
+- name: Ensure file ends with exactly one newline
+  ansible.builtin.replace:
+    path: /etc/haproxy/haproxy.cfg
+    regexp: '\Z'
+    replace: '\n'
+
+# =========================
+# Enable & Start HAProxy
+# =========================
+- name: Enable and start HAProxy service
+  systemd:
+    name: haproxy
+    enabled: true
+    state: started

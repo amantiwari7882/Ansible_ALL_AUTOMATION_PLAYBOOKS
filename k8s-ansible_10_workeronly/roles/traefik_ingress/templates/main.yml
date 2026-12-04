@@ -1,0 +1,11 @@
+image:
+  registry: {{ traefik_image_registry }}
+  repository: {{ traefik_image_repository }}
+  tag: {{ traefik_image_tag }}
+ 
+service:
+  type: LoadBalancer
+ 
+ingressClass:
+  enabled: true
+  isDefaultClass: true

@@ -1,0 +1,111 @@
+---
+# =========================
+# Kernel modules (persistent)
+# =========================
+ 
+- name: Configure kernel modules for containerd
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/containerd.conf
+    content: |
+      overlay
+      br_netfilter
+    owner: root
+    group: root
+    mode: '0644'
+ 
+# =========================
+# Load kernel modules now
+# =========================
+ 
+- name: Load required kernel modules
+  ansible.builtin.command: modprobe {{ item }}
+  loop:
+    - overlay
+    - br_netfilter
+  become: yes
+ 
+# =========================
+# Configure sysctl for Kubernetes
+# =========================
+ 
+- name: Configure sysctl params for Kubernetes
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-kubernetes-cri.conf
+    content: |
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+      net.ipv4.ip_forward = 1
+    owner: root
+    group: root
+    mode: '0644'
+ 
+- name: Apply sysctl params
+  ansible.builtin.command: sysctl --system
+  become: yes
+ 
+# =========================
+# Install containerd
+# =========================
+ 
+- name: Install containerd package
+  ansible.builtin.yum:
+    name: containerd.io
+    state: present
+ 
+# =========================
+# Ensure config directory exists
+# =========================
+ 
+- name: Ensure containerd config directory exists
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+ 
+# =========================
+# Remove existing config
+# =========================
+ 
+- name: Remove existing containerd config (if any)
+  ansible.builtin.file:
+    path: /etc/containerd/config.toml
+    state: absent
+ 
+# =========================
+# Generate fresh default config
+# =========================
+ 
+- name: Generate default containerd config
+  ansible.builtin.command: containerd config default
+  register: containerd_config_output
+  changed_when: false
+ 
+- name: Write containerd config file
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    content: "{{ containerd_config_output.stdout }}"
+    owner: root
+    group: root
+    mode: '0644'
+ 
+# =========================
+# Enable Systemd Cgroup Driver
+# =========================
+ 
+- name: Set SystemdCgroup = true
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: 'SystemdCgroup = false'
+    replace: 'SystemdCgroup = true'
+ 
+# =========================
+# Enable and start containerd
+# =========================
+ 
+- name: Enable and start containerd
+  ansible.builtin.systemd:
+    name: containerd
+    enabled: true
+    state: restarted

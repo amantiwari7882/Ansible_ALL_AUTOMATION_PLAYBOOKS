@@ -1,0 +1,19 @@
+---
+- name: Build NO_PROXY list
+  set_fact:
+    no_proxy_combined: >-
+      localhost,127.0.0.1,
+      {{ groups['all'] | map('extract', hostvars, 'ansible_host') | join(',') }},
+      {{ vip_address }},
+      {{ service_cidr }},
+      {{ pod_cidr }}
+ 
+- name: Configure proxy in /etc/profile
+  blockinfile:
+    path: /etc/profile
+    marker: "# {mark} ANSIBLE MANAGED K8S PROXY"
+    block: |
+      export http_proxy={{ http_proxy }}
+      export https_proxy={{ https_proxy }}
+      export NO_PROXY={{ no_proxy_combined | replace(' ', '') }}
+      export KUBECONFIG=/etc/kubernetes/admin.conf

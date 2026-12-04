@@ -1,0 +1,12 @@
+---
+- name: Create local YUM repo file
+  template:
+    src: local.repo.j2
+    dest: /etc/yum.repos.d/local.repo
+    owner: root
+    group: root
+    mode: 0644
+ 
+- name: Clean yum cache
+  command: yum clean all
+ 
