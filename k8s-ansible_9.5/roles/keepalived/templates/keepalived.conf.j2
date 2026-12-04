@@ -1,0 +1,28 @@
+vrrp_script chk_haproxy {
+    script "killall -0 haproxy"
+    interval 2
+    weight 2
+}
+ 
+vrrp_instance VI_1 {
+    state {{ keepalived_state }}
+    interface {{ interface_name }}
+    virtual_router_id 51
+    priority {{ keepalived_priority }}
+    advert_int 1
+ 
+    authentication {
+        auth_type PASS
+        auth_pass mysecretpassword
+    }
+ 
+    virtual_ipaddress {
+        {{ vip_address }}/32 dev {{ interface_name }} label {{ interface_name }}:1 noprefixroute
+    }
+ 
+    nopreempt
+ 
+    track_script {
+        chk_haproxy
+    }
+}

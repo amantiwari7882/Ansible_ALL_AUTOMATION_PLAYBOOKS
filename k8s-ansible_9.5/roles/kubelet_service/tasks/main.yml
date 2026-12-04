@@ -1,0 +1,24 @@
+- name: Create systemd drop-in directory for kubelet
+  file:
+    path: /etc/systemd/system/kubelet.service.d
+    state: directory
+    mode: '0755'
+ 
+- name: Configure proxy for kubelet via drop-in
+  copy:
+    dest: /etc/systemd/system/kubelet.service.d/proxy.conf
+    content: |
+      [Service]
+      Environment="HTTP_PROXY={{ http_proxy }}"
+      Environment="HTTPS_PROXY={{ https_proxy }}"
+      Environment="NO_PROXY={{ no_proxy_combined }}"
+    mode: '0644'
+ 
+- name: Reload systemd
+  command: systemctl daemon-reload
+ 
+- name: Restart kubelet
+  systemd:
+    name: kubelet
+    enabled: true
+    state: restarted

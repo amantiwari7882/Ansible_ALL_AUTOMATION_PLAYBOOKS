@@ -1,0 +1,40 @@
+# =========================
+# Proxy (org-wide)
+# =========================
+http_proxy: http://nav_guest:pass@DevINproxy.navbackoffice.com:3129
+https_proxy: http://nav_guest:pass@DevINproxy.navbackoffice.com:3129
+#http_proxy: http://Srv_ITProxyProd:3rv1tPr0xy@ProdINproxy.navbackoffice.com:3129
+#https_proxy: http://Srv_ITProxyProd:3rv1tPr0xy@ProdINproxy.navbackoffice.com:3129
+ 
+# =========================
+# Container runtime
+# =========================
+cri_socket: unix:///var/run/containerd/containerd.sock
+ 
+# =========================
+# Kubernetes defaults
+# =========================
+k8s_version: stable
+ 
+# =========================
+# Helm / Ingress
+# =========================
+ingress_release_name: demo-nginx-ingress
+ingress_namespace: default
+ingress_repo_name: ingress-nginx
+ingress_repo_url: https://kubernetes.github.io/ingress-nginx
+ 
+# Ingress placement
+ingress_node_hostname: inslordevv130.navbackoffice.com
+ 
+# =========================
+# MetalLB
+# =========================
+metallb_version: "0.13.12"
+metallb_namespace: metallb-system
+metallb_pool_name: first-pool
+metallb_l2adv_name: example
+ 
+metallb_ip_range:
+  - 172.16.19.107/32
+  - 172.16.19.101-172.16.19.104

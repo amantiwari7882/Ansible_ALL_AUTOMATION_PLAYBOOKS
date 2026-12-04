@@ -1,0 +1,50 @@
+---
+- name: Deploy ingress-nginx
+  block:
+ 
+    - name: Verify Helm installed
+      command: /usr/local/bin/helm version
+      changed_when: false
+ 
+    - name: Add ingress-nginx Helm repo
+      command: >
+        /usr/local/bin/helm repo add
+        {{ ingress_repo_name }}
+        {{ ingress_repo_url }}
+ 
+    - name: Update Helm repositories
+      command: /usr/local/bin/helm repo update
+ 
+    - name: Create ingress values file
+      template:
+        src: values.yaml.j2
+        dest: /tmp/ingress-values.yaml
+ 
+    - name: Install or upgrade ingress-nginx controller
+      command: >
+        /usr/local/bin/helm upgrade --install
+        {{ ingress_release_name }}
+        {{ ingress_repo_name }}/ingress-nginx
+        -f /tmp/ingress-values.yaml
+        --namespace {{ ingress_namespace }}
+        --create-namespace
+        --insecure-skip-tls-verify
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+        GODEBUG: x509negativeserial=1
+ 
+    - name: Delete ingress validating webhook if exists
+      command: >
+        kubectl delete -A ValidatingWebhookConfiguration
+        {{ ingress_release_name }}-admission
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      ignore_errors: yes
+ 
+  environment:
+    HTTP_PROXY: "{{ http_proxy }}"
+    HTTPS_PROXY: "{{ https_proxy }}"
+    http_proxy: "{{ http_proxy }}"
+    https_proxy: "{{ https_proxy }}"
+    NO_PROXY: "{{ no_proxy_combined }}"
+    no_proxy: "{{ no_proxy_combined }}"

@@ -1,0 +1,62 @@
+---
+########################################
+# 1️ INIT + POST-INIT (FIRST MASTER ONLY)
+########################################
+- name: Initialize Kubernetes cluster
+  hosts: control_plane[0]
+  become: true
+  roles:
+    - kubeadm_init
+ 
+########################################
+# 2️ JOIN OTHER CONTROL-PLANE NODES
+########################################
+- name: Join remaining control-plane nodes
+  hosts: control_plane[1:]
+  become: true
+  roles:
+    - kubeadm_join_cp
+ 
+########################################
+# 3️ JOIN WORKER NODES
+########################################
+- name: Join worker nodes
+  hosts: workers
+  become: true
+  roles:
+    - kubeadm_join_worker
+ 
+########################################
+# 4️ POST-JOIN OPERATIONS (LABELS, TAINT)
+########################################
+- name: Post cluster configuration
+  hosts: control_plane[0]
+  become: true
+  gather_facts: true
+ 
+  tasks:
+ 
+    # =========================
+    # Remove control-plane taint
+    # =========================
+    - name: Remove control-plane taint
+      command: >
+        kubectl taint nodes --all
+        node-role.kubernetes.io/control-plane:NoSchedule-
+      register: taint_result
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      failed_when:
+        - taint_result.rc != 0
+        - "'not found' not in taint_result.stderr"
+ 
+    # =========================
+    # Label worker nodes
+    # =========================
+    - name: Label worker nodes
+      command: >
+        kubectl label nodes {{ hostvars[item].ansible_fqdn }}
+        node-role.kubernetes.io/worker=worker --overwrite
+      loop: "{{ groups['workers'] }}"
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf

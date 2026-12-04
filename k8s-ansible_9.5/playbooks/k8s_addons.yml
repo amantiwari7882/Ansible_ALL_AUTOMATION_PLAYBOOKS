@@ -1,0 +1,9 @@
+---
+- name: Install Kubernetes addons
+  hosts: control_plane[0]
+  become: true
+  roles:
+          #    - helm
+          #    - traefik_ingress
+          #    - metallb
+    - csi_smb
