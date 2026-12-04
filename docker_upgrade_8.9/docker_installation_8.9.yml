@@ -1,0 +1,94 @@
+---
+- name: Install Docker on RHEL 8.9 servers
+  hosts: all_nodes
+  become: yes
+
+  tasks:
+
+    - name: Create destination directory
+      file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy Docker RPM files to remote nodes
+      copy:
+        src: "{{ source_dir }}/"
+        dest: "{{ dest_dir }}/"
+
+    - name: Install Docker RPM packages
+      shell: |
+        cd {{ dest_dir }}
+        yum localinstall -y --allowerasing *.rpm
+      register: yum_result
+
+    - name: Display installation output
+      debug:
+        var: yum_result.stdout_lines
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Enable Docker service
+      systemd:
+        name: docker
+        enabled: yes
+
+    - name: Start Docker service
+      systemd:
+        name: docker
+        state: started
+
+    - name: Verify Docker version
+      command: docker -v
+      register: docker_version
+
+    - name: Display Docker version
+      debug:
+        msg: "{{ docker_version.stdout }}"
+
+    - name: Verify Docker service status
+      systemd:
+        name: docker
+      register: docker_service
+
+    - name: Display service status
+      debug:
+        msg: "Docker service state: {{ docker_service.status.ActiveState }}"
+
+    - name: Create docker config directory
+      file:
+        path: /etc/docker
+        state: directory
+        mode: '0755'
+    
+    - name: Configure daemon.json
+      copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {
+            "registry-mirrors": [],
+            "insecure-registries": [
+              "insdocregistry.navbackoffice.com:5000",
+              "usdockreg.navconsulting.net:5000"
+            ],
+            "debug": true,
+            "experimental": true
+          }
+        backup: yes
+    
+    - name: Restart Docker
+      systemd:
+        name: docker
+        state: restarted
+        enabled: yes
+        daemon_reload: yes
+    
+    - name: Verify Docker service
+      command: systemctl is-active docker
+      register: docker_status
+      changed_when: false
+    
+    - debug:
+        msg: "Docker service status: {{ docker_status.stdout }}"

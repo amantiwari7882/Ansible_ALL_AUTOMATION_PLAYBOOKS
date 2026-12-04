@@ -1,0 +1,58 @@
+---
+- name: Copy, install and verify docker
+  hosts: all_nodes
+  become: yes
+ 
+ 
+  tasks:
+    - name: Capture running containers
+      shell: "docker ps --format '{{'{{'}}.Names{{'}}'}}'"
+      register: running_containers
+ 
+    - name: Create destination directory
+      file:
+        path: "{{ dest_dir }}"
+        state: directory
+        mode: '0755'
+ 
+    - name: Copy directory to nodes
+      copy:
+        src: "{{ source_dir }}/"
+        dest: "{{ dest_dir }}/"
+ 
+    - name: Install RPM packages
+      shell: cd {{ dest_dir }} && yum localinstall -y *.rpm
+      register: yum_result
+      ignore_errors: yes
+ 
+    - name: Check Docker version
+      command: docker -v
+      register: docker_version
+      ignore_errors: yes
+ 
+    - name: Check Docker service status
+      command: systemctl is-active docker
+      register: docker_status
+      ignore_errors: yes
+ 
+    - name: Log success
+      shell: |
+        echo "SUCCESS - {{ inventory_hostname }}" >> {{ log_file }}
+        echo "{{ yum_result.stdout }}" >> {{ log_file }}
+        echo "{{ docker_version.stdout }}" >> {{ log_file }}
+        echo "{{ docker_status.stdout }}" >> {{ log_file }}
+        echo "----------------------" >> {{ log_file }}
+      when: yum_result.rc == 0 and docker_version.rc == 0
+ 
+    - name: Log failure
+      shell: |
+        echo "FAILURE - {{ inventory_hostname }}" >> {{ log_file }}
+        echo "{{ yum_result.stderr }}" >> {{ log_file }}
+        echo "{{ docker_version.stderr }}" >> {{ log_file }}
+        echo "{{ docker_status.stderr }}" >> {{ log_file }}
+        echo "----------------------" >> {{ log_file }}
+      when: yum_result.rc != 0 or docker_version.rc != 0
+  
+    - name: Start previously running containers
+      command: docker start {{ item }} 
+      loop: "{{ running_containers.stdout_lines }}"

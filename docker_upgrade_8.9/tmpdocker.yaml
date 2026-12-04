@@ -1,0 +1,42 @@
+---
+- name: Install Docker on RHEL 8.9 servers
+  hosts: all_nodes
+  become: yes
+
+  tasks:
+
+    - name: Create docker config directory
+      file:
+        path: /etc/docker
+        state: directory
+        mode: '0755'
+    
+    - name: Configure daemon.json
+      copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {
+            "registry-mirrors": [],
+            "insecure-registries": [
+              "insdocregistry.navbackoffice.com:5000",
+              "usdockreg.navconsulting.net:5000"
+            ],
+            "debug": true,
+            "experimental": true
+          }
+        backup: yes
+    
+    - name: Restart Docker
+      systemd:
+        name: docker
+        state: restarted
+        enabled: yes
+        daemon_reload: yes
+    
+    - name: Verify Docker service
+      command: systemctl is-active docker
+      register: docker_status
+      changed_when: false
+    
+    - debug:
+        msg: "Docker service status: {{ docker_status.stdout }}"
