@@ -1,0 +1,60 @@
+---
+# =========================
+# Build NO_PROXY dynamically
+# =========================
+ 
+- name: Build NO_PROXY list
+  ansible.builtin.set_fact:
+    no_proxy_combined: >-
+      localhost,127.0.0.1,
+      {{ groups['all'] | map('extract', hostvars, 'ansible_host') | join(',') }},
+      {{ vip_address }},
+      {{ service_cidr }},
+      {{ pod_cidr }}
+ 
+# =========================
+# Create systemd override directory
+# =========================
+ 
+- name: Ensure containerd override directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/containerd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+ 
+# =========================
+# Add proxy configuration
+# =========================
+ 
+- name: Configure proxy for containerd
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/containerd.service.d/proxy.conf
+    content: |
+      [Service]
+      Environment="HTTP_PROXY={{ http_proxy }}"
+      Environment="HTTPS_PROXY={{ https_proxy }}"
+      Environment="NO_PROXY={{ no_proxy_combined }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+# =========================
+# Reload systemd
+# =========================
+ 
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: yes
+ 
+# =========================
+# Enable & restart containerd
+# =========================
+ 
+- name: Enable and restart containerd
+  ansible.builtin.systemd:
+    name: containerd
+    enabled: true
+    state: restarted
+  

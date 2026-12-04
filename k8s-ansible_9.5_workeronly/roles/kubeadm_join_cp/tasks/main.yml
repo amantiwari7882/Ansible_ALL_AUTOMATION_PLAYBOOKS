@@ -1,0 +1,22 @@
+---
+# =========================
+# Check if control-plane already joined
+# =========================
+ 
+- name: Check if control-plane already joined
+  stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: cp_joined
+ 
+# =========================
+# Join control-plane node
+# =========================
+ 
+- name: Join control-plane node
+  command: >
+    {{ hostvars[groups['control_plane'][0]].join_cmd }}
+    --control-plane
+    --certificate-key {{ hostvars[groups['control_plane'][0]].certificate_key }}
+  when:
+    - not cp_joined.stat.exists
+    - inventory_hostname != groups['control_plane'][0]

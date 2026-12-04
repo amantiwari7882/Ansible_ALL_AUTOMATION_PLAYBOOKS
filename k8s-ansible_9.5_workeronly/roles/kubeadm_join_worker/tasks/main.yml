@@ -1,0 +1,17 @@
+---
+# =========================
+# Check if worker already joined
+# =========================
+ 
+- name: Check if worker already joined
+  stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: worker_joined
+ 
+# =========================
+# Join worker node
+# =========================
+ 
+- name: Join worker node
+  command: "{{ hostvars[groups['control_plane'][0]].join_cmd }}"
+  when: not worker_joined.stat.exists
